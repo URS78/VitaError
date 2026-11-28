@@ -1,0 +1,23 @@
+# 🛠️ VitaError
+
+**Centro de diagnóstico, reparación y enlace rápido para PS Vita.**
+
+VitaError es una herramienta homebrew diseñada para detectar y solucionar los errores más comunes del ecosistema PS Vita y conectar directamente con las utilidades principales de la consola.
+
+## ✨ Funciones principales
+
+- **Diagnóstico automático:** Comprueba el estado de `ur0:tai/config.txt`, conflictos con `ux0:tai`, arranque de **Enso**, driver **YAMT**, archivos de **Adrenaline** y librerías críticas como `libshacccg.suprx` para **VitaDB**.
+- **Reparación en un clic:** Renombra automáticamente carpetas conflictivas (`ux0:tai`) y limpia descargas corruptas de **PKGi** (`ux0:bgdl/t`).
+- **Lanzador integrado:** Abre directamente desde el menú:
+  - **VitaShell** (`VITASHELL`)
+  - **AutoPlugin II** (`AUTOPLUG2`)
+  - **YAMT** (`YAMT00001`)
+  - **VitaDB Downloader** (`VITADBDLD`)
+  - **PKGi** (`PKGI00001`)
+  - **Adrenaline** (`PSPEMUCFW`)
+
+## 📥 Instalación
+
+1. Descarga el archivo `VitaError.vpk` desde la sección **Releases** o **Actions**.
+2. Transfiérelo a tu PS Vita vía FTP o USB usando **VitaShell**.
+3. Instala el `.vpk` y ábrelo desde el LiveArea.
