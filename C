@@ -1,0 +1,203 @@
+#include <psp2/kernel/processmgr.h>
+#include <psp2/ctrl.h>
+#include <psp2/io/fcntl.h>
+#include <psp2/io/stat.h>
+#include <psp2/appmgr.h>
+#include <stdio.h>
+#include <string.h>
+#include <stdlib.h>
+
+#include "debugScreen.h"
+
+#define printf psvDebugScreenPrintf
+
+// Estructura para las opciones del menú
+typedef struct {
+    const char *nombre;
+    const char *descripcion;
+    const char *title_id;
+} MenuOption;
+
+MenuOption opciones[] = {
+    {"1. Diagnostico Completo (Enso / YAMT / Plugins)", "Revisa config.txt, ux0:tai y librerias VitaDB", NULL},
+    {"2. Reparar conflicto ux0:tai (AutoPlugin/YAMT)", "Renombra ux0:tai a ux0:tai_backup para evitar crashes", NULL},
+    {"3. Limpiar descargas corruptas (PKGi / bgdl)", "Elimina temporales fallidos en ux0:bgdl/t", NULL},
+    {"4. Abrir VitaShell", "Lanzar gestor de archivos", "VITASHELL"},
+    {"5. Abrir AutoPlugin II", "Lanzar gestor de plugins", "AUTOPLUG2"},
+    {"6. Abrir YAMT Installer", "Lanzar configurador de SD2Vita", "YAMT00001"},
+    {"7. Abrir VitaDB Downloader", "Lanzar tienda Homebrew", "VITADBDLD"},
+    {"8. Abrir PKGi", "Lanzar descargador de juegos", "PKGI00001"},
+    {"9. Abrir Adrenaline", "Lanzar emulador PSP/PS1", "PSPEMUCFW"},
+    {"10. Salir", "Cerrar VitaError", NULL}
+};
+
+#define TOTAL_OPCIONES (sizeof(opciones) / sizeof(opciones[0]))
+
+// Función auxiliar para comprobar si un archivo o carpeta existe
+int existe_ruta(const char *path) {
+    SceIoStat stat;
+    return (sceIoGetstat(path, &stat) >= 0);
+}
+
+// Lanzar otra aplicación por su Title ID
+void lanzar_app(const char *title_id) {
+    char uri[64];
+    snprintf(uri, sizeof(uri), "psgm:play?titleid=%s", title_id);
+    printf("\n\e[36mIntentando abrir %s...\e[0m\n", title_id);
+    int res = sceAppMgrLaunchAppByUri(0x20000, uri);
+    if (res < 0) {
+        printf("\e[31m[ERROR] No se pudo abrir (%s). Verifica que este instalada.\e[0m\n", title_id);
+    }
+}
+
+// Diagnóstico del sistema
+void ejecutar_diagnostico() {
+    psvDebugScreenClear(0x00000000);
+    printf("\e[33m=== DIAGNOSTICO DEL SISTEMA VITAERROR ===\e[0m\n\n");
+
+    // 1. Verificar TaiHEN / AutoPlugin
+    if (existe_ruta("ur0:tai/config.txt")) {
+        printf("\e[32m[OK]\e[0m ur0:tai/config.txt encontrado.\n");
+    } else {
+        printf("\e[31m[PELIGRO]\e[0m No existe ur0:tai/config.txt (Plugins inactivos).\n");
+    }
+
+    // 2. Verificar conflicto clásico ux0:tai
+    if (existe_ruta("ux0:tai/config.txt")) {
+        printf("\e[31m[CONFLICTO]\e[0m ux0:tai/config.txt detectado. Esto rompe YAMT y AutoPlugin.\n");
+    } else {
+        printf("\e[32m[OK]\e[0m Sin conflictos en ux0:tai.\n");
+    }
+
+    // 3. Verificar Enso
+    if (existe_ruta("vs0:tai/boot_config.txt") || existe_ruta("ur0:tai/boot_config.txt")) {
+        printf("\e[32m[OK]\e[0m Configuracion de arranque Enso detectada.\n");
+    } else {
+        printf("\e[33m[AVISO]\e[0m No se detecto boot_config de Enso (¿Usas HENkaku temporal?).\n");
+    }
+
+    // 4. Verificar YAMT
+    if (existe_ruta("ur0:tai/yamt.skprx")) {
+        printf("\e[32m[OK]\e[0m Driver YAMT (SD2Vita) instalado en ur0:tai.\n");
+    } else {
+        printf("\e[33m[AVISO]\e[0m yamt.skprx no encontrado en ur0:tai.\n");
+    }
+
+    // 5. Verificar librería crítica para juegos de VitaDB
+    if (existe_ruta("ur0:data/libshacccg.suprx")) {
+        printf("\e[32m[OK]\e[0m libshacccg.suprx presente (Juegos de VitaDB listos).\n");
+    } else {
+        printf("\e[31m[FALTA]\e[0m Falta ur0:data/libshacccg.suprx (Los ports de VitaDB daran error).\n");
+    }
+
+    // 6. Verificar Adrenaline
+    if (existe_ruta("ux0:app/PSPEMUCFW/sce_module/adrenaline_kernel.skprx")) {
+        printf("\e[32m[OK]\e[0m Archivos base de Adrenaline correctos.\n");
+    } else {
+        printf("\e[33m[AVISO]\e[0m Adrenaline no detectado en ux0:app/PSPEMUCFW.\n");
+    }
+
+    printf("\nPresiona \e[36mX\e[0m para volver al menu...");
+    SceCtrlData pad;
+    while (1) {
+        sceCtrlPeekBufferPositive(0, &pad, 1);
+        if (pad.buttons & SCE_CTRL_CROSS) {
+            sceKernelDelayThread(200000);
+            break;
+        }
+    }
+}
+
+// Reparar conflicto ux0:tai
+void reparar_ux0_tai() {
+    printf("\n");
+    if (existe_ruta("ux0:tai")) {
+        int res = sceIoRename("ux0:tai", "ux0:tai_backup");
+        if (res >= 0) {
+            printf("\e[32m[EXITO]\e[0m ux0:tai fue renombrado a ux0:tai_backup. Reinicia la consola.\n");
+        } else {
+            printf("\e[31m[ERROR]\e[0m No se pudo renombrar ux0:tai (Codigo: 0x%08X).\n", res);
+        }
+    } else {
+        printf("\e[32m[INFO]\e[0m No existe carpeta ux0:tai. Todo esta limpio.\n");
+    }
+}
+
+// Limpiar caché de descargas fallidas (PKGi / LiveArea)
+void limpiar_descargas() {
+    printf("\n");
+    if (existe_ruta("ux0:bgdl/t")) {
+        int res = sceIoRmdir("ux0:bgdl/t");
+        if (res >= 0) {
+            printf("\e[32m[EXITO]\e[0m Carpeta temporal de descargas limpiada.\n");
+        } else {
+            printf("\e[33m[AVISO]\e[0m La carpeta contiene archivos activos. Usa VitaShell para vaciar ux0:bgdl/t.\n");
+        }
+    } else {
+        printf("\e[32m[INFO]\e[0m No hay descargas temporales pendientes.\n");
+    }
+}
+
+int main(int argc, char *argv[]) {
+    psvDebugScreenInit();
+    sceCtrlSetSamplingMode(SCE_CTRL_MODE_ANALOG);
+
+    int seleccionado = 0;
+    SceCtrlData pad, old_pad;
+    memset(&old_pad, 0, sizeof(old_pad));
+
+    while (1) {
+        psvDebugScreenClear(0x00000000);
+        printf("\e[36m====================================================\e[0m\n");
+        printf("\e[36m   VITAERROR v1.0 - Centro de Reparacion y Enlace   \e[0m\n");
+        printf("\e[36m====================================================\e[0m\n\n");
+
+        for (int i = 0; i < TOTAL_OPCIONES; i++) {
+            if (i == seleccionado) {
+                printf(" \e[32m> %s\e[0m\n", opciones[i].nombre);
+                printf("   \e[90m%s\e[0m\n", opciones[i].descripcion);
+            } else {
+                printf("   %s\n", opciones[i].nombre);
+            }
+        }
+
+        printf("\n\e[33mControles:\e[0m Arriba/Abajo para mover | \e[36mX\e[0m Seleccionar\n");
+
+        while (1) {
+            sceCtrlPeekBufferPositive(0, &pad, 1);
+            unsigned int pressed = pad.buttons & ~old_pad.buttons;
+            old_pad = pad;
+
+            if (pressed & SCE_CTRL_DOWN) {
+                seleccionado = (seleccionado + 1) % TOTAL_OPCIONES;
+                break;
+            }
+            if (pressed & SCE_CTRL_UP) {
+                seleccionado = (seleccionado - 1 + TOTAL_OPCIONES) % TOTAL_OPCIONES;
+                break;
+            }
+            if (pressed & SCE_CTRL_CROSS) {
+                if (seleccionado == 0) {
+                    ejecutar_diagnostico();
+                } else if (seleccionado == 1) {
+                    reparar_ux0_tai();
+                    sceKernelDelayThread(2000000);
+                } else if (seleccionado == 2) {
+                    limpiar_descargas();
+                    sceKernelDelayThread(2000000);
+                } else if (seleccionado == TOTAL_OPCIONES - 1) {
+                    sceKernelExitProcess(0);
+                    return 0;
+                } else if (opciones[seleccionado].title_id != NULL) {
+                    lanzar_app(opciones[seleccionado].title_id);
+                    sceKernelDelayThread(2000000);
+                }
+                break;
+            }
+            sceKernelDelayThread(10000);
+        }
+    }
+
+    sceKernelExitProcess(0);
+    return 0;
+}
